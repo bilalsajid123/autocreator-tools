@@ -2,4 +2,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://autocreator-tools.pages.dev/sitemap.xml
+Sitemap: https://autocreator-tools.pages.dev/sitemap.txt
