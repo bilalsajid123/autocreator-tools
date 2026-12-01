@@ -26,3 +26,4 @@ https://autocreator-tools.pages.dev/image-prompt-generator.html
 https://autocreator-tools.pages.dev/comparison-video-maker.html
 https://autocreator-tools.pages.dev/automatic-video-maker.html
 https://autocreator-tools.pages.dev/video-looper.html
+https://autocreator-tools.pages.dev/pillar-comparison-maker.html

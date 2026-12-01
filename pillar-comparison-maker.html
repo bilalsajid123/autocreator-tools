@@ -1,0 +1,520 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D Pillar Comparison Maker | AutoCreator Tools</title><style>body{background:#101014;color:#eee;font:16px system-ui;margin:0}main{max-width:1100px;margin:auto;padding:24px}a{color:#ff6474}section{background:#1c1c23;padding:18px;border-radius:12px;margin:16px 0}label{display:block;margin:10px 0}textarea,input,select,button{font:inherit;color:inherit;background:#292930;border:1px solid #555;border-radius:6px;padding:9px;max-width:100%;box-sizing:border-box}textarea{width:100%;height:130px}button{background:#b91f36;cursor:pointer;margin:5px}button:disabled{opacity:.5}canvas{width:100%;max-height:65vh;object-fit:contain;background:#000}#status{white-space:pre-wrap}progress{width:100%}</style><main><a href="index.html">← AutoCreator Tools</a><h1>3D Pillar Comparison Maker</h1><p>Create animated 3D comparisons with your own data and images. No installation or API key.</p><section><h2>1. Add comparison data</h2><p>One item per line: Name | Value | Unit. Use positive numbers and a common unit.</p><textarea id="data">Example A | 40 | km/h
+Example B | 65 | km/h
+Example C | 100 | km/h</textarea><label>Upload images (match filenames to names) <input id="images" type="file" accept="image/*" multiple></label><label>Optional background image <input id="bg" type="file" accept="image/*"></label><div id="matches"></div></section><section><h2>2. Customize</h2><label>Theme <select id="style"><option>Classic</option><option>Copper</option><option>Ice</option></select></label><label>Order <select id="order"><option>Ascending</option><option>Descending</option></select></label><label>Seconds per pillar <input id="seconds" type="number" min="1" max="15" value="4"></label><label>Format <select id="format"><option value="1280,720">720p landscape</option><option value="1920,1080">1080p landscape</option><option value="720,1280">720p vertical</option><option value="1080,1920">1080p vertical</option></select></label><button id="build">Build preview</button></section><section><h2>3. Preview and export</h2><canvas id="canvas" width="1280" height="720"></canvas><div><button id="play" disabled>Play / pause</button><button id="test" disabled>10-second test</button><button id="export" disabled>Export video</button><button id="stop" disabled>Cancel</button></div><progress id="progress" max="1" value="0"></progress><p id="status" role="status">Build a preview first.</p><a id="download" hidden>Download video</a><p>Keep this tab visible during export. Export runs in real time; WebM is used if MP4 recording is unavailable.</p></section></main><script>/* A small WebGL renderer. All geometry, lighting and camera transforms use world coordinates. */
+class StudioScene {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const g = (this.gl = canvas.getContext("webgl", {
+      alpha: false,
+      antialias: true,
+      preserveDrawingBuffer: true,
+    }));
+    if (!g)
+      throw Error(
+        "WebGL unavailable. Enable graphics acceleration in Edge or use the software export.",
+      );
+    const vs = `attribute vec3 a,n;attribute vec2 uv;varying vec2 v;varying float light; uniform vec3 eye,aim,origin,size;uniform float aspect,screen,wave,t;void main(){vec3 p=a*size+origin;p.z+=wave*sin(a.x*8.+t*4.)*(a.x+.5);vec3 f=normalize(aim-eye),r=normalize(cross(f,vec3(0,1,0))),u=cross(r,f),d=p-eye;float z=dot(d,f);gl_Position=screen>.5?vec4(a.xy,0.,1.):vec4(dot(d,r)*2.15/aspect,dot(d,u)*2.15,z*1.001-.2,z);v=uv;light=.57+.45*max(0.,dot(normalize(n),normalize(vec3(-.45,.95,.8))));}`;
+    const fs = `precision mediump float;varying vec2 v;varying float light;uniform sampler2D tex;uniform vec4 tint;uniform float lit,grade,photo,finish;void main(){vec4 c=texture2D(tex,v)*tint;if(c.a<.015)discard;c.rgb*=mix(1.,light,lit);if(finish>.5){float edge=smoothstep(.0,.035,min(v.x,1.-v.x));c.rgb*=.77+.23*edge+.08*(1.-v.y)+.033*sin(v.x*170.);c.rgb+=vec3(.13)*exp(-abs(v.x-.15)*9.);}if(photo>.5){float l=dot(c.rgb,vec3(.21,.72,.07));c.rgb=mix(vec3(l),c.rgb,grade)*vec3(.89,.93,.99);}gl_FragColor=c;}`;
+    const program = g.createProgram();
+    for (const [kind, src] of [
+      [g.VERTEX_SHADER, vs],
+      [g.FRAGMENT_SHADER, fs],
+    ]) {
+      const s = g.createShader(kind);
+      g.shaderSource(s, src);
+      g.compileShader(s);
+      if (!g.getShaderParameter(s, g.COMPILE_STATUS))
+        throw Error(g.getShaderInfoLog(s));
+      g.attachShader(program, s);
+    }
+    g.linkProgram(program);
+    if (!g.getProgramParameter(program, g.LINK_STATUS))
+      throw Error(g.getProgramInfoLog(program));
+    g.useProgram(program);
+    this.u = Object.fromEntries(
+      "eye aim origin size aspect screen wave t tint lit grade photo finish"
+        .split(" ")
+        .map((k) => [k, g.getUniformLocation(program, k)]),
+    );
+    const buf = g.createBuffer();
+    g.bindBuffer(g.ARRAY_BUFFER, buf);
+    for (const [k, count, offset] of [
+      ["a", 3, 0],
+      ["n", 3, 12],
+      ["uv", 2, 24],
+    ]) {
+      const l = g.getAttribLocation(program, k);
+      g.enableVertexAttribArray(l);
+      g.vertexAttribPointer(l, count, g.FLOAT, false, 32, offset);
+    }
+    const make = (w, h) =>
+      Object.assign(document.createElement("canvas"), { width: w, height: h });
+    this.make = make;
+    this.textures = [];
+    const white = make(2, 2);
+    let ctx = white.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 2, 2);
+    this.white = this.texture(white);
+    const sh = make(128, 128);
+    ctx = sh.getContext("2d");
+    let rad = ctx.createRadialGradient(64, 64, 1, 64, 64, 64);
+    rad.addColorStop(0, "rgba(0,0,0,.8)");
+    rad.addColorStop(0.45, "rgba(0,0,0,.48)");
+    rad.addColorStop(1, "transparent");
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, 128, 128);
+    this.shadow = this.texture(sh);
+    this.front = this.quad(
+      [
+        [-0.5, 0, 0.5],
+        [0.5, 0, 0.5],
+        [0.5, 1, 0.5],
+        [-0.5, 1, 0.5],
+      ],
+      [0, 0, 1],
+    );
+    this.side = this.quad(
+      [
+        [0.5, 0, 0.5],
+        [0.5, 0, -0.5],
+        [0.5, 1, -0.5],
+        [0.5, 1, 0.5],
+      ],
+      [1, 0, 0],
+    );
+    this.left = this.quad(
+      [
+        [-0.5, 0, -0.5],
+        [-0.5, 0, 0.5],
+        [-0.5, 1, 0.5],
+        [-0.5, 1, -0.5],
+      ],
+      [-1, 0, 0],
+    );
+    this.top = this.quad(
+      [
+        [-0.5, 1, 0.5],
+        [0.5, 1, 0.5],
+        [0.5, 1, -0.5],
+        [-0.5, 1, -0.5],
+      ],
+      [0, 1, 0],
+    );
+    this.floor = this.quad(
+      [
+        [-0.5, 0, 0.5],
+        [0.5, 0, 0.5],
+        [0.5, 0, -0.5],
+        [-0.5, 0, -0.5],
+      ],
+      [0, 1, 0],
+    );
+    this.sky = this.quad(
+      [
+        [-1, -1, 0],
+        [1, -1, 0],
+        [1, 1, 0],
+        [-1, 1, 0],
+      ],
+      [0, 0, 1],
+    );
+    this.sphere = [];
+    const point = (i, j) => {
+      const a = (i * Math.PI) / 12,
+        b = (j * Math.PI) / 12,
+        n = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+      return [...n, ...n, j / 24, i / 12];
+    };
+    for (let i = 0; i < 12; i++)
+      for (let j = 0; j < 24; j++)
+        for (const [a, b] of [
+          [i, j],
+          [i + 1, j],
+          [i + 1, j + 1],
+          [i, j],
+          [i + 1, j + 1],
+          [i, j + 1],
+        ])
+          this.sphere.push(...point(a, b));
+    this.sphere = new Float32Array(this.sphere);
+    this.banner = [];
+    for (let i = 0; i < 20; i++) {
+      let x = i / 20 - 0.5,
+        y = (i + 1) / 20 - 0.5;
+      this.banner.push(
+        ...this.quad(
+          [
+            [x, 0, 0],
+            [y, 0, 0],
+            [y, 1, 0],
+            [x, 1, 0],
+          ],
+          [0, 0, 1],
+          i / 20,
+          (i + 1) / 20,
+        ),
+      );
+    }
+    this.banner = new Float32Array(this.banner);
+    g.enable(g.BLEND);
+    g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
+  }
+  quad(p, n, x0 = 0, x1 = 1) {
+    const coords = [
+      [x0, 1],
+      [x1, 1],
+      [x1, 0],
+      [x0, 0],
+    ];
+    return new Float32Array(
+      [0, 1, 2, 0, 2, 3].flatMap((i) => [...p[i], ...n, ...coords[i]]),
+    );
+  }
+  texture(img) {
+    const g = this.gl,
+      k = g.createTexture();
+    this.textures.push(k);
+    g.bindTexture(g.TEXTURE_2D, k);
+    for (const [a, b] of [
+      [g.TEXTURE_MIN_FILTER, g.LINEAR],
+      [g.TEXTURE_MAG_FILTER, g.LINEAR],
+      [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE],
+      [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE],
+    ])
+      g.texParameteri(g.TEXTURE_2D, a, b);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, img);
+    return k;
+  }
+  async load(project) {
+    this.video?.pause();
+    this.blendVideo?.pause();
+    this.video = null;
+    this.blendVideo = null;
+    for (const k of this.textures.splice(2)) this.gl.deleteTexture(k);
+    this.p = project;
+    const s = (this.s = project.settings);
+    this.rows = [...project.rows].sort(
+      (a, b) => (s.order === "Descending" ? -1 : 1) * (a.value - b.value),
+    );
+    let path = s.background;
+    const loadImg = (url) =>
+      new Promise((ok, no) => {
+        let im = new Image();
+        im.onload = () => ok(im);
+        im.onerror = () => no(Error("Cannot open " + url));
+        im.src = url;
+      });
+    if (/\.(mp4|webm)$/i.test(path)) {
+      const open = async () => {
+        const v = document.createElement("video");
+        v.muted = true;
+        v.preload = "auto";
+        await new Promise((ok, no) => {
+          v.onloadeddata = ok;
+          v.onerror = () => no(Error("Video background cannot be decoded"));
+          v.src = path;
+        });
+        return v;
+      };
+      [this.video, this.blendVideo] = await Promise.all([open(), open()]);
+      const v = this.video;
+      const w = Math.min(v.videoWidth, 1280);
+      this.videoFrame = this.make(
+        w,
+        Math.max(1, Math.round((w * v.videoHeight) / v.videoWidth)),
+      );
+      this.bg = this.texture(v);
+    } else {
+      let im = await loadImg(path);
+      const c = this.make(im.width, im.height),
+        ctx = c.getContext("2d");
+      ctx.filter = "blur(" + Number(s.blur || 0) + "px)";
+      ctx.drawImage(im, 0, 0);
+      this.bg = this.texture(c);
+    }
+    this.max = Math.max(...this.rows.map((r) => r.value), 1e-15);
+    this.cards = await Promise.all(
+      this.rows.map(async (r) => {
+        let img = r.image
+          ? await loadImg(r.image).catch(
+              () => null,
+            )
+          : null;
+        const c = this.make(640, 340),
+          x = c.getContext("2d");
+        x.fillStyle = "#102a32";
+        x.fillRect(0, 0, 640, 340);
+        if (img) {
+          const f = Math.min(620 / img.width, 228 / img.height);
+          x.drawImage(
+            img,
+            (640 - img.width * f) / 2,
+            8,
+            img.width * f,
+            img.height * f,
+          );
+        } else {
+          let grad = x.createLinearGradient(0, 0, 640, 220);
+          grad.addColorStop(0, "#173e48");
+          grad.addColorStop(1, "#285660");
+          x.fillStyle = grad;
+          x.fillRect(0, 0, 640, 225);
+          x.textAlign = "center";
+          x.fillStyle = "#bce4dd";
+          x.font = "600 87px Arial";
+          x.fillText(
+            r.name
+              .split(" ")
+              .map((w) => w[0])
+              .slice(0, 2)
+              .join(""),
+            320,
+            151,
+          );
+        }
+        x.fillStyle = "white";
+        x.font = "bold 47px Arial";
+        x.textAlign = "center";
+        x.fillText(r.name, 320, 300, 598);
+        let topImg = img;
+        if (img && s.env === "Space") {
+          const disc = this.make(300, 300),
+            dx = disc.getContext("2d");
+          dx.beginPath();
+          dx.arc(150, 150, 145, 0, Math.PI * 2);
+          dx.clip();
+          dx.drawImage(img, 0, 0, 300, 300);
+          topImg = disc;
+        }
+        return {
+          panel: this.texture(c),
+          image: topImg ? this.texture(topImg) : null,
+          badge: null,
+          num: "",
+        };
+      }),
+    );
+  }
+  mesh(shape, pos, size, color, texture, lit = 1) {
+    const g = this.gl,
+      u = this.u;
+    g.uniform3fv(u.origin, pos);
+    g.uniform3fv(u.size, size);
+    g.uniform4fv(u.tint, color);
+    g.uniform1f(u.lit, lit);
+    g.bindTexture(g.TEXTURE_2D, texture || this.white);
+    g.bufferData(g.ARRAY_BUFFER, shape, g.STREAM_DRAW);
+    g.drawArrays(g.TRIANGLES, 0, shape.length / 8);
+  }
+  async frame(time, seek = false) {
+    const g = this.gl,
+      u = this.u,
+      s = this.s,
+      rows = this.rows,
+      w = this.canvas.width,
+      h = this.canvas.height;
+    if (this.video) {
+      const v = this.video,
+        other = this.blendVideo,
+        duration = v.duration;
+      if (!Number.isFinite(duration) || duration <= 0)
+        throw Error("Video background has no valid duration");
+      const fade = Math.min(0.45, duration / 5),
+        period = duration - fade,
+        at = time % period,
+        cross = at < fade;
+      async function position(vid, t) {
+        if (Math.abs(vid.currentTime - t) < 0.012) return;
+        await new Promise((ok, no) => {
+          const finish = () => {
+            clearTimeout(timer);
+            vid.removeEventListener("seeked", finish);
+            ok();
+          };
+          const timer = setTimeout(() => {
+            vid.removeEventListener("seeked", finish);
+            no(Error("Background seek timed out"));
+          }, 8000);
+          vid.addEventListener("seeked", finish);
+          vid.currentTime = t;
+        });
+      }
+      await Promise.all([
+        position(v, at),
+        cross ? position(other, period + at) : Promise.resolve(),
+      ]);
+      const surface = this.videoFrame,
+        ctx = surface.getContext("2d");
+      ctx.filter = "blur(" + Number(s.blur || 0) + "px)";
+      ctx.globalAlpha = 1;
+      ctx.drawImage(cross ? other : v, 0, 0, surface.width, surface.height);
+      if (cross) {
+        ctx.globalAlpha = at / fade;
+        ctx.drawImage(v, 0, 0, surface.width, surface.height);
+        ctx.globalAlpha = 1;
+      }
+      g.bindTexture(g.TEXTURE_2D, this.bg);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, surface);
+    }
+    const smooth = (x) => (
+      (x = Math.max(0, Math.min(1, x))),
+      x * x * (3 - 2 * x)
+    );
+    const sec = s.seconds,
+      idx = Math.min(rows.length - 1, Math.floor(time / sec)),
+      local = time / sec - idx;
+    const sp = Number(s.spacing),
+      width = Number(s.width),
+      focus =
+        Math.min(rows.length - 1, time / sec) * sp;
+    const aspect = w / h,
+      dist = aspect < 1 ? 10 : 8.5,
+      eye = [focus + 2.05, 4.1, dist],
+      aim = [focus, 2.05, 0];
+    g.viewport(0, 0, w, h);
+    g.clearColor(0.08, 0.13, 0.17, 1);
+    g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+    g.disable(g.DEPTH_TEST);
+    g.uniform1f(u.aspect, aspect);
+    g.uniform3fv(u.eye, eye);
+    g.uniform3fv(u.aim, aim);
+    g.uniform1f(u.grade, Number(s.grade));
+    g.uniform1f(u.screen, 1);
+    g.uniform1f(u.photo, 1);
+    g.uniform1f(u.t, time);
+    g.uniform1f(u.wave, 0);
+    let crop = Math.max(1, 1.778 / aspect);
+    let sky = this.quad(
+      [
+        [-crop * 1.08, -1.08, 0],
+        [crop * 1.08, -1.08, 0],
+        [crop * 1.08, 1.08, 0],
+        [-crop * 1.08, 1.08, 0],
+      ].map((p) => [p[0] - 0.045 * Math.sin(time * 0.12), p[1], 0]),
+      [0, 0, 1],
+    );
+    const white = [1, 1, 1, 1];
+    this.mesh(sky, [0, 0, 0], [1, 1, 1], white, this.bg, 0);
+    g.uniform1f(u.screen, 0);
+    g.uniform1f(u.photo, 0);
+    const colors =
+      s.style === "Copper"
+        ? [
+            [0.79, 0.4, 0.24, 1],
+            [0.32, 0.45, 0.55, 1],
+          ]
+        : s.style === "Ice"
+          ? [
+              [0.44, 0.72, 0.84, 1],
+              [0.5, 0.58, 0.76, 1],
+            ]
+          : [
+              [0.13, 0.65, 0.64, 1],
+              [0.87, 0.59, 0.24, 1],
+            ];
+    g.enable(g.DEPTH_TEST);
+    const foundation = [((rows.length - 1) * sp) / 2, -0.19, 0],
+      baseSize = [(rows.length - 1) * sp + width + 0.75, 0.19, 2.25];
+    for (const face of [this.front, this.left, this.side, this.top])
+      this.mesh(face, foundation, baseSize, [0.17, 0.23, 0.24, 1]);
+    for (
+      let i = Math.max(0, idx - 6);
+      i < Math.min(rows.length, idx + 8);
+      i++
+    ) {
+      const x = i * sp;
+      this.mesh(
+        this.floor,
+        [x + 0.45, 0.005, -0.4],
+        [width * 2.8, 1, 4.2],
+        [1, 1, 1, 0.9],
+        this.shadow,
+        0,
+      );
+    }
+    g.enable(g.DEPTH_TEST);
+    rows.forEach((r, i) => {
+      if (Math.abs(i - idx) > 7) return;
+      const x = i * sp,
+        c = this.cards[i],
+        color = colors[i % 2],
+        progress = smooth((time + 0.15) / 0.85),
+        animatedValue = s.order === "Descending" ? this.max + (r.value - this.max) * progress : r.value * progress,
+        height = Math.max(0.008, (4.3 * animatedValue) / this.max),
+        d = 1.22;
+      g.uniform1f(u.finish, 1);
+      for (const face of [this.front, this.side, this.left, this.top])
+        this.mesh(face, [x, 0, 0], [width, height, d], color);
+      g.uniform1f(u.finish, 0);
+      const panelH = Math.min(1.18, height * 0.62);
+      this.mesh(
+        this.front,
+        [x, height - panelH - 0.018, 0.012],
+        [width * 0.95, panelH, d],
+        white,
+        c.panel,
+        0,
+      );
+      let target =
+        new Intl.NumberFormat("en-US", {
+          maximumFractionDigits: 2,
+          notation: r.value >= 1e7 ? "compact" : "standard",
+        }).format(animatedValue) +
+        " " +
+        r.unit;
+      if (target !== c.num) {
+        if (c.badge) {
+          g.deleteTexture(c.badge);
+          this.textures.splice(this.textures.indexOf(c.badge), 1);
+        }
+        const b = this.make(600, 104),
+          ctx = b.getContext("2d");
+        ctx.fillStyle = "#112b31";
+        ctx.fillRect(0, 0, 600, 104);
+        ctx.font = "bold 60px Arial";
+        ctx.fillStyle = "#fff1c8";
+        ctx.textAlign = "center";
+        ctx.fillText(target, 300, 73, 568);
+        c.badge = this.texture(b);
+        c.num = target;
+      }
+      let bh = Math.min(0.43, height * 0.29);
+      this.mesh(
+        this.front,
+        [x, height - panelH - bh - 0.025, 0.014],
+        [width * 0.95, bh, d],
+        white,
+        c.badge,
+        0,
+      );
+      if (c.image && (r.flag || s.env === "Space")) {
+        g.uniform1f(u.wave, r.flag ? 0.12 : 0);
+        this.mesh(
+          this.banner,
+          [x, height + 0.05, 0],
+          [r.flag ? width * 0.64 : 0.78, 0.78, 1],
+          white,
+          c.image,
+          0,
+        );
+        g.uniform1f(u.wave, 0);
+      } else
+        this.mesh(
+          this.sphere,
+          [x, height + 0.31, 0],
+          [0.3, 0.3, 0.3],
+          s.env === "Space"
+            ? [
+                [0.72, 0.65, 0.56, 1],
+                [0.85, 0.47, 0.32, 1],
+                [0.88, 0.75, 0.48, 1],
+                [0.33, 0.67, 0.84, 1],
+              ][i % 4]
+            : color,
+        );
+    });
+  }
+}
+</script><script>
+const $=id=>document.getElementById(id);let scene, total=0, playing=false, recording=false, cancelled=false, raf=0, t=0, urls=[], output;const norm=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');const status=s=>$('status').textContent=s;function controls(ready){for(const id of ['play','test','export'])$(id).disabled=!ready||recording;$('build').disabled=recording;$('stop').disabled=!recording;}function halt(){playing=false;cancelAnimationFrame(raf)}function bgDefault(){let c=document.createElement('canvas');c.width=1280;c.height=720;let x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,720);g.addColorStop(0,'#101827');g.addColorStop(1,'#34343c');x.fillStyle=g;x.fillRect(0,0,1280,720);return c.toDataURL();}async function build(){halt();controls(false);$('build').disabled=true;try{let rows=$('data').value.trim().split(/\n/).filter(s=>s.trim()).map((s,i)=>{let [name,v,unit='']=s.split('|').map(x=>x.trim());let value=Number(v);if(!name||!Number.isFinite(value)||value<=0)throw Error('Invalid row '+(i+1));return {name,value,unit};});if(!rows.length||rows.length>100)throw Error('Enter 1–100 rows');if(new Set(rows.map(r=>r.unit)).size>1)throw Error('Use the same unit for every row');let seconds=Number($('seconds').value);if(!Number.isFinite(seconds)||seconds<1||seconds>15)throw Error('Seconds must be 1–15');let files=[...$('images').files];urls.forEach(URL.revokeObjectURL);urls=[];let url=f=>{let u=URL.createObjectURL(f);urls.push(u);return u};let matched=0;for(let r of rows){let f=files.find(f=>norm(f.name.replace(/\.[^.]+$/,''))===norm(r.name));if(f){r.image=url(f);matched++;}}$('matches').textContent=matched+' of '+rows.length+' images matched. Unmatched items use initials.';let [w,h]=$('format').value.split(',').map(Number);$('canvas').width=w;$('canvas').height=h;scene=scene||new StudioScene($('canvas'));await scene.load({rows,settings:{background:$('bg').files[0]?url($('bg').files[0]):bgDefault(),env:'Studio',seconds,spacing:2.5,width:1.8,grade:1,blur:0,style:$('style').value,order:$('order').value}});total=rows.length*seconds;t=0;await scene.frame(0);status('Ready · '+total+' seconds');controls(true);}catch(e){status(e.message);controls(false);}finally{$('build').disabled=false;}}$('build').onclick=build;$('play').onclick=()=>{if(playing){halt();return}playing=true;if(t>=total)t=0;let start=performance.now()-t*1000;function tick(now){if(!playing)return;t=Math.min(total,(now-start)/1000);scene.frame(t);if(t<total)raf=requestAnimationFrame(tick);else halt();}raf=requestAnimationFrame(tick);};async function record(limit){halt();if(!window.MediaRecorder||!$('canvas').captureStream){status('Recording unsupported. Try Chrome or Edge.');return;}recording=true;cancelled=false;controls(true);$('download').hidden=true;let stream,rec;try{await scene.frame(0);stream=$('canvas').captureStream(30);let mime=['video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:6000000}:undefined);let chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};let done=new Promise((resolve,reject)=>{rec.onstop=resolve;rec.onerror=e=>reject(e.error||Error('Recording failed'))});rec.start(1000);let start=performance.now();await new Promise(resolve=>{function tick(now){let elapsed=(now-start)/1000;scene.frame(Math.min(limit,elapsed));$('progress').value=Math.min(1,elapsed/limit);status('Exporting '+Math.round($('progress').value*100)+'%');if(cancelled||elapsed>=limit||rec.state==='inactive')resolve();else requestAnimationFrame(tick);}requestAnimationFrame(tick);});if(rec.state!=='inactive')rec.stop();await done;if(!cancelled){let blob=new Blob(chunks,{type:rec.mimeType});if(!blob.size)throw Error('Empty recording');if(output)URL.revokeObjectURL(output);output=URL.createObjectURL(blob);let a=$('download');a.href=output;a.download='pillar-comparison.'+(rec.mimeType.includes('mp4')?'mp4':'webm');a.hidden=false;status('Export complete. Download your video.');}else status('Export cancelled.');}catch(e){status(e.message);}finally{if(rec&&rec.state!=='inactive')rec.stop();stream?.getTracks().forEach(t=>t.stop());recording=false;controls(true);}}$('test').onclick=()=>record(Math.min(10,total));$('export').onclick=()=>record(total);$('stop').onclick=()=>{cancelled=true};build();</script></html>
