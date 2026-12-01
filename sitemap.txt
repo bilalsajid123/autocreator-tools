@@ -1,5 +1,7 @@
-
 https://autocreator-tools.pages.dev/
 https://autocreator-tools.pages.dev/privacy.html
 https://autocreator-tools.pages.dev/terms.html
 https://autocreator-tools.pages.dev/contact.html
+https://autocreator-tools.pages.dev/thumbnail-resizer.html
+https://autocreator-tools.pages.dev/earnings-calculator.html
+https://autocreator-tools.pages.dev/watch-time-calculator.html
