@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Turn scripts into image prompts with 14 visual styles and batch copying. Free local template-based generator."><link rel="icon" href="logo.svg"><title>Automatic Image Prompt Generator | AutoCreator Tools</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0c0c0e;
+    --panel: #16161a;
+    --panel-2: #1d1d22;
+    --border: #2a2a31;
+    --ink: #f1efe9;
+    --muted: #8a8892;
+    --accent: #ff3048;
+    --accent-soft: #ff8795;
+    --danger: #c66b5c;
+    --success: #7fb96a;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 32px 24px 64px;
+  }
+
+    .header {
+    max-width: 1100px;
+    margin: 0 auto 32px;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .header h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 400; font-size: 32px; letter-spacing: -0.5px;
+  }
+  .header h1 em { color: var(--accent); font-style: italic; }
+  .header p { color: var(--muted); font-size: 14px; }
+  .header-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,48,72,0.12);
+    border: 1px solid rgba(255,48,72,0.3);
+    color: var(--accent-soft);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 20px;
+    margin-left: 4px;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px;
+  }
+  .panel h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 14px;
+    font-weight: 600;
+  }
+
+  label.field-label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    margin-top: 14px;
+  }
+  label.field-label:first-child, label.field-label.first { margin-top: 0; }
+
+  select, input[type="text"], input[type="number"], textarea {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  select:focus, input:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
+  textarea.tall { min-height: 220px; }
+
+  /* Style grid for visual style picker */
+  .style-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .style-option {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  .style-option:hover { border-color: #3a3a48; background: #222228; }
+  .style-option.selected {
+    border-color: var(--accent);
+    background: rgba(255,48,72,0.1);
+  }
+  .style-option .style-icon { font-size: 18px; margin-bottom: 4px; }
+  .style-option .style-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    display: block;
+  }
+  .style-option .style-desc {
+    font-size: 10px;
+    color: var(--muted);
+    display: block;
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    width: 100%;
+    margin-top: 14px;
+  }
+  .btn:hover { background: #25252b; border-color: #3a3a42; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn.primary:hover { background: var(--accent-soft); }
+  .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+  .btn-row .btn { flex: 1; margin-top: 0; }
+
+  .output {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px;
+    margin-top: 24px;
+    max-width: 1100px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .output h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 14px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .output h2 .count {
+    font-size: 11px;
+    color: var(--accent);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+
+  .prompt-list { display: flex; flex-direction: column; gap: 12px; }
+
+  /* Image prompt items — number label on its own line, paragraph below */
+  .prompt-item {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    position: relative;
+  }
+  .prompt-item .prompt-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .prompt-item .num {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 11px;
+    border-radius: 5px;
+    padding: 2px 8px;
+    font-family: Georgia, serif;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .prompt-item .num.marker {
+    background: var(--success);
+    color: #fff;
+  }
+  .prompt-item .num.skipped-num {
+    background: var(--border);
+    color: var(--muted);
+  }
+  .prompt-item .prompt-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+  }
+  .prompt-item .copy-one {
+    margin-left: auto;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 10px;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .prompt-item .copy-one:hover { color: var(--accent); border-color: var(--accent); }
+  .prompt-item .copy-one.copied { color: var(--success); border-color: var(--success); }
+
+  .prompt-item .text {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .prompt-item.skipped {
+    background: rgba(140,130,130,0.04);
+    border-style: dashed;
+    opacity: 0.5;
+  }
+  .prompt-item.skipped .text {
+    color: var(--muted);
+    font-style: italic;
+    font-size: 12px;
+  }
+  .prompt-item.skipped .copy-one { display: none; }
+
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .dot {
+    width: 10px; height: 10px; border-radius: 3px;
+    display: inline-block;
+  }
+  .legend .dot.normal { background: var(--accent); }
+  .legend .dot.marker { background: var(--success); }
+  .legend .dot.skipped { background: var(--border); }
+
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--success);
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+    z-index: 1000;
+  }
+  .toast.show { opacity: 1; }
+
+  .empty-output {
+    color: var(--muted);
+    text-align: center;
+    padding: 24px 12px;
+    font-size: 13px;
+  }
+
+  .help {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+
+  .section-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 16px 0;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+<nav style="max-width:1100px;margin:0 auto 24px"><a href="index.html" style="color:var(--accent);text-decoration:none">← AutoCreator Tools / Home</a></nav><aside style="max-width:1100px;margin:0 auto 24px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--panel)"><strong>Next step: Generate images in batches</strong><p style="margin:8px 0;color:var(--muted)">Copy your prompts in batches of 30, then open Google Flow. External service; sign-in and usage limits may apply.</p><a href="https://flow.google.com/shared/tool/6fe2e52e-45c6-45be-97e1-f47705de7884" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Open Google Flow ↗</a></aside><div class="header">
+  <div>
+    <h1>AutoCreator <em>Image Prompt Generator</em> <span class="header-badge">🖼️ AI Text-to-Image</span></h1>
+    <p>Turn your script into ready-to-use image prompts — each as a full cinematic paragraph, custom aspect ratios.</p>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- LEFT PANEL: settings -->
+  <div class="panel">
+    <h2>Settings</h2>
+
+    <label class="field-label first">Visual Style</label>
+    <div class="style-grid" id="styleGrid">
+      <!-- populated by JS -->
+    </div>
+    <input type="hidden" id="style" value="cinematic">
+
+    <label class="field-label" for="ratio">Aspect ratio</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select><hr class="section-divider">
+
+    <label class="field-label">Character description (optional)</label>
+    <textarea id="character" placeholder="Describe your main character for consistency across all clips. E.g.: 'a 45-year-old South Asian man, short black hair, wearing a white linen shirt, calm expression'"></textarea>
+    <p class="help">Leave blank or describe a recurring character. Use <code style="color:var(--accent);">[char: description]</code> on its own line in the script to switch characters mid-video.</p>
+
+    <label class="field-label">Image context / topic (optional)</label>
+    <input type="text" id="setting" placeholder="E.g.: '1940s wartime Europe' or 'modern Dubai street life' or 'ancient Roman civilization'">
+    <p class="help">The era, location, and overall topic. Auto-detected:<br>
+    • <b>Years</b> (1945, 1800s) → period-accurate visuals enforced<br>
+    • <b>"history"/"historical"/"old"</b> → no modern tech<br>
+    • <b>Country names</b> → regional authenticity applied<br>
+    • <b>"disaster"/"war"/"crisis"</b> → documentary atmosphere</p>
+
+    <label class="field-label">Min characters per sentence</label>
+    <input type="number" id="minChars" min="1" max="100" step="5" value="30">
+    <p class="help">Sentences shorter than this are skipped. Numbered markers like "3." always get a prompt regardless.</p>
+  </div>
+
+  <!-- RIGHT PANEL: script -->
+  <div class="panel">
+    <h2>Script</h2>
+    <label class="field-label first">Paste your full script</label>
+    <textarea id="script" class="tall" placeholder="Paste your full script here.
+
+Numbered markers like 'three.' or '3.' will get a special title-card image prompt.
+
+Short sentences will be skipped according to your minimum character setting.
+
+To switch the active character mid-script, add a tag on its own line:
+[char: a young woman in traditional Japanese kimono]
+The following sentences will use that character."></textarea>
+
+    <button class="btn" id="convertNumbers" style="margin-top:8px;">🔢 Convert word-numbers → digits (in-place)</button>
+    <p class="help" style="margin-top:6px;">Converts sentence-start markers like <b>Twenty one.</b> → <b>21.</b> directly in the textarea. Both tools will then count markers the same way.</p>
+
+    <button class="btn primary" id="generate" style="margin-top:12px;">⚡ Generate image prompts</button>
+    <p class="help">Each result is a fully-written paragraph prompt ready to paste into your preferred AI image generation tool.</p>
+  </div>
+</div>
+
+<!-- OUTPUT -->
+<div class="output">
+  <h2>
+    <span>Generated image prompts</span>
+    <span class="count" id="promptCount"></span>
+  </h2>
+  <div class="legend" id="legend" style="display:none;">
+    <span><span class="dot normal"></span> Image prompt</span>
+    <span><span class="dot marker"></span> Numbered marker</span>
+    <span><span class="dot skipped"></span> Skipped (too short)</span>
+  </div>
+  <div class="btn-row" id="topActions" style="display:none;">
+    <button class="btn primary" id="copyAll">📋 Copy all prompts</button>
+    <button class="btn" id="downloadAll">⬇ Download as text file</button>
+  </div>
+  <div id="batchTools" hidden><label><input type="checkbox" id="numbering"> Include prompt numbers in bulk copy and TXT</label><div id="batches" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px"></div><div class="btn-row"><input type="number" id="rangeStart" min="1" value="1" aria-label="First prompt"><input type="number" id="rangeEnd" min="1" value="30" aria-label="Last prompt"><button class="btn" id="rangeCopy">Copy range</button></div></div><div id="promptList" class="prompt-list" style="margin-top:14px;">
+    <div class="empty-output">Paste a script and click "Generate image prompts" to see results here.</div>
+  </div>
+</div>
+
+</div> <!-- end #app -->
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ===================== VIDEO STYLE TEMPLATES =====================
+// Each style defines how the visual world of the video looks.
+// markerStyle = what to show for a "big number" title-card clip.
+// base        = opening description baked into every scene prompt.
+const STYLES = {
+
+  cinematic: {
+    label: 'Cinematic',
+    icon: '🎞️',
+    desc: 'Photorealistic, dramatic lighting, film-quality',
+    base: 'A photorealistic, cinematic still image shot with intentional framing, with professional cinematography, natural dramatic lighting, and a shallow depth of field that keeps the subject crisp while softening the background. The color grade is warm and filmic with a hint of grain. The composition is intentional and considered — a single frozen moment with clear focal hierarchy.',
+    markerStyle: 'A dramatic cinematic close-up still of a bold number "{NUM}" engraved, lit, or displayed on a physical surface — a weathered wooden plank, a metal plate under a spotlight, or stone carved in deep relief. Dramatic side-lighting creates deep shadows around the numeral. The atmosphere is serious and cinematic. No other text. No captions.',
+  },
+
+  history: {
+    label: 'History (B&W)',
+    icon: '📽️',
+    desc: 'Old archival, black & white, documentary',
+    base: 'A black-and-white archival documentary-style still photograph, made to look like an authentic frame of historical footage. Slight film grain, mild vignette at the edges, the look of old celluloid. Lighting is high-contrast and natural, no color whatsoever — pure monochrome. The mood is serious, historical, and documentary-authentic.',
+    markerStyle: 'A black-and-white archival title-card still showing the number "{NUM}" in bold serif typography printed on aged paper or projected on an old film screen. Film grain and vignette edges give it the feel of a 1940s documentary. The number fills most of the frame. No other text. No captions. No color.',
+  },
+
+  funny: {
+    label: 'Funny',
+    icon: '😄',
+    desc: 'Light-hearted, bright colors, comedic energy',
+    base: 'A bright, colorful, light-hearted illustrated still with a playful comedic energy. Characters wear exaggerated but readable expressions. The color palette is saturated and cheerful — warm yellows, vibrant blues, punchy greens. The atmosphere is warm, family-friendly, and entertaining. The composition is steady and clean.',
+    markerStyle: 'A playful, colorful illustrated still of the number "{NUM}" sitting cleanly in frame with thick cartoon outlines and a bright fill color on a warm pastel background. No other text. No captions.',
+  },
+
+  stick: {
+    label: 'Stick Animation',
+    icon: '🖊️',
+    desc: 'Whiteboard-style stick figures, minimal',
+    base: 'A hand-drawn whiteboard-style stick-figure illustration on a pure white background. Thin black ink lines drawn smoothly and cleanly, simple round heads and expressive stick-figure bodies. Minimalist and clean — no shading, no gradients, no textures. Looks like a single careful drawing made by a steady hand.',
+    markerStyle: 'A whiteboard-style illustration of a large bold number "{NUM}" drawn in thick black marker on a clean white background. The strokes are confident and slightly imperfect. The number sits centered, clean and clear. No other text. No captions. No color fill.',
+  },
+
+  stick_cartoon: {
+    label: 'Sticky Cartoon (Color)',
+    icon: '🎭',
+    desc: 'Colored stick figures with hair, costumes, scene backgrounds',
+    base: 'A colored cartoon stick-figure illustration in the style of popular YouTube history-explainer channels. ' +
+      'Each character has a SIMPLE THIN BLACK STICK BODY (single-line arms, legs, and torso) and a round white head with a bold black outline. ' +
+      'But the characters are NOT plain: hair is drawn directly on the round head as a distinct shape — long flowing hair, short scruffy hair, ' +
+      'curly hair, a bun, a ponytail, a bald scalp, a headdress, a crown, a feathered band, a turban, a helmet, a hat — whatever fits the character\'s ' +
+      'role, era, and culture. Beards and mustaches are drawn as bold black shapes on the face when the role calls for it (elder, king, warrior, ' +
+      'philosopher). Faces are HIGHLY EXPRESSIVE cartoon faces: big round eyes with visible pupils, eyebrows that show emotion (raised, furrowed, ' +
+      'flat), open or smiling or frowning mouths — never a blank dot-face. ' +
+      'Clothing is drawn as solid flat-colored shapes layered over the stick body — tunics, robes, dresses, armor, loincloths, lab coats, suits — ' +
+      'in earthy or culturally appropriate colors (brown, ochre, white, deep red, olive green, sandy yellow, dusty blue). One clothing color per ' +
+      'character, kept simple and readable. ' +
+      'The BACKGROUND is a full colored illustrated scene matching the moment — a cave with orange firelight and painted cave-art walls, a yellow ' +
+      'Egyptian desert with pyramids and stone columns, a green grassy field under a deep blue sky, a medieval throne room, a smoky battlefield, ' +
+      'a Greek marble courtyard with olive branches. The background is drawn in the same clean cartoon style with flat colors and minimal shading, ' +
+      'not photoreal, not gradient-heavy. ' +
+      'Overall look: clean bold black outlines, flat saturated colors, no fine detail, no realistic shading, no gradients, no textures. ' +
+      'Feels like a frame from a cheerful but well-composed educational cartoon. Composition is steady and well-framed for the action.',
+    markerStyle: 'A clean cartoon title-card with a huge bold number "{NUM}" drawn in thick black outline and filled with a single warm flat color ' +
+      '(ochre, deep red, or muted teal) on a flat colored background that matches the scene palette. The number is slightly imperfect like ' +
+      'hand-drawn cartoon lettering. A few tiny themed cartoon decorations may sit around it (a small stick-figure peeking, a leaf, a tiny prop ' +
+      'from the era). No other text. No captions. No watermarks.',
+  },
+
+  whiteboard: {
+    label: 'Whiteboard Animation',
+    icon: '📋',
+    desc: 'Classic whiteboard explainer, hand-drawn',
+    base: 'A classic whiteboard explainer-style illustration on a clean white background. Simple but expressive black-marker line-art of characters and objects, drawn cleanly. Lines are confident and slightly imperfect — like a real person drawing. The composition is calm and educational, framed like a standard whiteboard explainer frame.',
+    markerStyle: 'A whiteboard-style illustration of a large bold number "{NUM}" in thick black marker strokes on a clean white background. Smooth, confident, slightly imperfect like a real hand. Large and centered. No other text. No captions. No background decoration.',
+  },
+
+  sticky_char: {
+    label: 'Sticky Character',
+    icon: '🧷',
+    desc: 'Sticker-style characters, flat, minimal color',
+    base: 'A sticker-style flat illustration. Characters and objects look like cute rounded stickers — flat with a subtle white outline border, minimal shadows, clean vector-like shapes. Color palette is soft and limited — 2 to 3 tones per character. Backgrounds are simple and uncluttered. The style is clean, modern, and visually satisfying.',
+    markerStyle: 'A sticker-style flat illustration of the number "{NUM}" displayed as a large rounded sticker with a soft white outline border on a clean pastel background. Flat, clean, modern. No shadows. No gradients. No other text. No captions.',
+  },
+
+  sticky_colorful: {
+    label: 'Sticky Colorful',
+    icon: '🎨',
+    desc: 'Colorful sticker characters & assets',
+    base: 'A vibrant, colorful sticker-style illustration packed with cheerful illustrated characters and playful graphic assets — each element looking like a bright sticker with clean outlines and bold saturated colors. The scene is lively but never chaotic. Characters are expressive with rounded, friendly proportions. The background is a clean complementary color or subtle gradient.',
+    markerStyle: 'A colorful sticker-style illustration of the number "{NUM}" as a large, cheerful sticker on a bright contrasting background. Thick outline, bold fill color, a few small decorative elements around it — stars, sparkles, or dots. Calm and clean. No other text. No captions.',
+  },
+
+  vintage: {
+    label: 'Vintage Film',
+    icon: '🎞',
+    desc: '1970s grain, faded warm colors, nostalgic',
+    base: 'A vintage 1970s-style photograph with warm faded colors, soft focus, and authentic film grain. Color palette is slightly desaturated with golden-orange tones and gentle color shifts, evoking classic Kodachrome film stock. The image has nostalgic softness and analog warmth. The atmosphere is warm, intimate, and timelessly beautiful.',
+    markerStyle: 'A vintage 1970s photograph of the number "{NUM}" appearing on an aged surface — an old neon sign, a faded painted wall, or a worn wooden board. Warm faded colors, film grain, warm light. No other text. No captions.',
+  },
+
+  pixar: {
+    label: 'Pixar 3D',
+    icon: '✨',
+    desc: '3D, colorful, expressive, polished CGI',
+    base: 'A Pixar-style 3D rendered still image with polished CGI, soft cinematic lighting, and expressive character design. Characters have slightly stylized proportions — large eyes, smooth surfaces, warm skin tones. The color palette is rich and harmonious. The composition is cinematic and gentle, with soft depth of field. The overall feel is warm, family-friendly, and high-quality.',
+    markerStyle: 'A Pixar-style 3D rendered image of a large, shiny, colorful number "{NUM}" sitting gently in a warm soft environment. Glossy material with subtle reflections, soft cinematic lighting, gentle shadow beneath. No other text. No captions.',
+  },
+
+  anime: {
+    label: 'Anime',
+    icon: '🌸',
+    desc: 'Japanese animation, cel-shaded, vibrant',
+    base: 'A high-quality Japanese anime-style illustration with clean cel-shaded coloring, expressive character design, and vibrant carefully chosen colors. Character drawings feel natural and grounded. The background art is detailed and painterly. The overall mood is cinematic and emotionally resonant, like a frame from a studio-quality anime production.',
+    markerStyle: 'An anime-style title-card illustration of the number "{NUM}" in bold stylized typography with a gentle glow effect, set against a painterly gradient background. No loud effects. No other text. No captions.',
+  },
+
+  watercolor: {
+    label: 'Watercolor',
+    icon: '🖌️',
+    desc: 'Painted, soft washes, artistic brushwork',
+    base: 'A soft watercolor painting on white paper texture. Color washes bleed smoothly into each other; edges are soft and organic, never harsh. The palette is gentle and harmonious — muted pinks, soft blues, warm ochres. Brushwork is visible and artistic. The atmosphere is dreamy, artistic, and serene.',
+    markerStyle: 'A watercolor painting of the number "{NUM}" on white paper — color washes spreading outward beautifully, brushwork visible and artistic. Soft, dreamy, gentle. No other text. No captions.',
+  },
+
+  comic: {
+    label: 'Comic Book',
+    icon: '💥',
+    desc: 'Bold outlines, halftone, vibrant action',
+    base: 'An American comic-book-style illustration with bold black ink outlines, flat vibrant colors, and halftone dot shading. Character poses are exaggerated but readable. The color palette is loud and confident — primary reds, blues, yellows with deep blacks. The composition is dynamic but stable. The atmosphere is energetic and bold.',
+    markerStyle: 'A comic-book-style illustration of the number "{NUM}" filling the frame with bold action lines radiating outward — controlled, not chaotic. Thick black outline, vibrant fill color, halftone dot texture in the shadows. No other text. No captions.',
+  },
+
+  storybook: {
+    label: 'Storybook',
+    icon: '📖',
+    desc: 'Children\'s book illustration, warm and whimsical',
+    base: 'A whimsical children\'s storybook illustration with a soft, hand-painted look. Characters are friendly, rounded, and warmly colored. Feels like a classic picture-book page — gentle textures, warm light, soft shadows. The atmosphere is safe, warm, and imaginative.',
+    markerStyle: 'A children\'s storybook illustration of the number "{NUM}" drawn in a friendly, decorated style — with small flourishes, leaves, or stars around it — as if it is a chapter number in a beautiful illustrated book. Soft hand-painted colors. No other text. No captions.',
+  },
+};
+
+// ===================== BUILD STYLE PICKER =====================
+const styleGrid = document.getElementById('styleGrid');
+const styleInput = document.getElementById('style');
+let selectedStyle = 'cinematic';
+
+Object.entries(STYLES).forEach(([key, s]) => {
+  const div = document.createElement('div');
+  div.className = 'style-option' + (key === selectedStyle ? ' selected' : '');
+  div.dataset.key = key;
+  div.innerHTML = `
+    <div class="style-icon">${s.icon}</div>
+    <span class="style-name">${s.label}</span>
+    <span class="style-desc">${s.desc}</span>
+  `;
+  div.addEventListener('click', () => {
+    document.querySelectorAll('.style-option').forEach(o => o.classList.remove('selected'));
+    div.classList.add('selected');
+    selectedStyle = key;
+    styleInput.value = key;
+  });
+  styleGrid.appendChild(div);
+});
+
+// ===================== HELPERS =====================
+const WORD_NUMBERS = {
+  'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,
+  'nine':9,'ten':10,'eleven':11,'twelve':12,'thirteen':13,'fourteen':14,
+  'fifteen':15,'sixteen':16,'seventeen':17,'eighteen':18,'nineteen':19,
+  'twenty':20,'thirty':30,'forty':40,'fifty':50,'sixty':60,'seventy':70,
+  'eighty':80,'ninety':90,'hundred':100,
+  'first':1,'second':2,'third':3,'fourth':4,'fifth':5,'sixth':6,
+  'seventh':7,'eighth':8,'ninth':9,'tenth':10
+};
+
+function getMarkerNumber(sentence) {
+  const clean = sentence.replace(/[.!?:)\]\s]+$/, '').trim().toLowerCase();
+  if (/^\d+$/.test(clean)) return parseInt(clean, 10);
+  if (WORD_NUMBERS[clean] !== undefined) return WORD_NUMBERS[clean];
+  return null;
+}
+
+function getCharCount(s) {
+  return s.replace(/[.!?,:;)\]\s]+$/, '').trim().length;
+}
+
+function parseCharTag(s) {
+  const m = s.match(/^\[\s*char\s*:\s*(.+?)\s*\]\s*\.?\s*$/i);
+  if (m) return m[1].trim();
+  return null;
+}
+
+// ===================== CONTEXT DETECTION =====================
+function detectContext(contextStr) {
+  if (!contextStr || !contextStr.trim()) return '';
+  const ctx = contextStr.toLowerCase();
+  const directives = [];
+
+  // Historical era detection
+  const eraPatterns = [
+    { rx: /\b(17\d{2}|18\d{2})\b/, label: '18th-19th century period' },
+    { rx: /\b(190\d|191\d)\b/, label: 'early 1900s' },
+    { rx: /\b192\d/, label: '1920s' },
+    { rx: /\b193\d/, label: '1930s' },
+    { rx: /\b194\d/, label: '1940s' },
+    { rx: /\b195\d/, label: '1950s' },
+    { rx: /\b196\d/, label: '1960s' },
+    { rx: /\b197\d/, label: '1970s' },
+    { rx: /\b198\d/, label: '1980s' },
+    { rx: /\b199\d/, label: '1990s' },
+  ];
+  let detectedEra = null;
+  for (const p of eraPatterns) {
+    if (p.rx.test(ctx)) { detectedEra = p.label; break; }
+  }
+
+  const historyKeywords = ['history','historical','historic','old','vintage',
+    'past','ancient','medieval','victorian','edwardian','cold war','wwii',
+    'world war','depression-era','colonial','civil war','revolutionary'];
+  const hasHistoryKeyword = historyKeywords.some(k => ctx.includes(k));
+
+  if (detectedEra) {
+    directives.push(
+      `STRICT PERIOD ACCURACY: Every visual element must reflect the ${detectedEra} era only. ` +
+      `Clothing, vehicles, architecture, technology, hairstyles, and environments must be ` +
+      `period-authentic. Absolutely no modern smartphones, modern vehicles, or contemporary fashion.`
+    );
+  } else if (hasHistoryKeyword) {
+    directives.push(
+      `HISTORICAL ACCURACY: This is a period-piece video. Use authentic period clothing, ` +
+      `technology, and environments. No modern smartphones, no modern cars, no contemporary items.`
+    );
+  }
+
+  // Region detection
+  const regions = [
+    { keys: ['america','american','usa','u.s.','united states'], label: 'American' },
+    { keys: ['british','britain','england','english','uk','london'], label: 'British' },
+    { keys: ['japan','japanese','tokyo'], label: 'Japanese' },
+    { keys: ['china','chinese','beijing','shanghai'], label: 'Chinese' },
+    { keys: ['india','indian','mumbai','delhi'], label: 'Indian' },
+    { keys: ['france','french','paris'], label: 'French' },
+    { keys: ['germany','german','berlin'], label: 'German' },
+    { keys: ['italy','italian','rome'], label: 'Italian' },
+    { keys: ['russia','russian','soviet','moscow','ussr'], label: 'Russian/Soviet' },
+    { keys: ['mexico','mexican'], label: 'Mexican' },
+    { keys: ['brazil','brazilian'], label: 'Brazilian' },
+    { keys: ['egypt','egyptian'], label: 'Egyptian' },
+    { keys: ['arabian','middle east','arabic'], label: 'Middle Eastern' },
+    { keys: ['african','kenya','nigeria','ethiopia'], label: 'African' },
+    { keys: ['pakistan','pakistani','lahore','karachi','islamabad'], label: 'Pakistani' },
+    { keys: ['turkish','turkey','istanbul'], label: 'Turkish' },
+  ];
+  let detectedRegion = null;
+  for (const r of regions) {
+    if (r.keys.some(k => ctx.includes(k))) { detectedRegion = r.label; break; }
+  }
+  if (detectedRegion) {
+    directives.push(
+      `REGIONAL AUTHENTICITY: All people, architecture, clothing, signage, and cultural ` +
+      `details must authentically reflect a ${detectedRegion} setting.`
+    );
+  }
+
+  // Topic intensity
+  const intensityKeys = ['disaster','war','meltdown','catastrophe','crisis',
+    'aftermath','tragedy','attack','collapse','explosion'];
+  if (intensityKeys.some(k => ctx.includes(k))) {
+    directives.push(
+      `Maintain a serious, documentary-realistic atmosphere appropriate to this weighty subject — ` +
+      `grounded and believable, not stylized or comedic.`
+    );
+  }
+
+  return directives.join(' ');
+}
+
+// ===================== PROMPT BUILDER =====================
+// VIDEO-SPECIFIC RULES baked into every prompt:
+//   — No text, captions, headlines, or on-screen writing
+//   — No objects suddenly appearing or disappearing
+//   — No abnormal/glitchy human or object motion
+//   — Slow, calm, high-quality movement throughout
+//   — Smooth scene composition, no jarring cuts
+//   — 16:9 widescreen, 8-second clip
+
+const NO_TEXT_IMAGE =
+  'CRITICAL: absolutely no captions, no text overlays, no headlines, no subtitles, ' +
+  'no speech bubbles, no labels, no on-screen writing of any kind. Pure visual image only.';
+
+const IMAGE_QUALITY_RULES =
+  'The image must be one solid, coherent, photographically-believable moment in time. ' +
+  'Every person, object, and piece of clothing is fully present and properly placed — ' +
+  'nothing floating, nothing half-formed, nothing morphing, nothing duplicated, no extra ' +
+  'or missing limbs, no warped faces, no surreal AI artifacts. Hands have five fingers. ' +
+  'People stand on the ground. Objects are physically supported. The scene composition ' +
+  'is stable, coherent, and clean. This is a single high-quality still image.';
+
+// ===================== EMOTION / TONE DETECTION =====================
+// Scans a sentence for keywords and returns a short, vivid mood directive
+// describing how the scene should FEEL — expressions, body language, energy,
+// lighting, pacing — tailored to the action being described.
+const EMOTION_RULES = [
+  {
+    label: 'conflict',
+    keys: ['fight','fought','argue','argument','yell','scream','shout','furious',
+      'angry','rage','slap','punch','attack','confront','clash','threat','war',
+      'battle','enraged','storm out','snapped'],
+    mood: 'The emotional tone is tense and confrontational — bodies are rigid, fists may ' +
+      'clench, faces show visible anger or strain, postures lean forward aggressively. ' +
+      'Lighting is harsher and more contrasted to heighten the tension.'
+  },
+  {
+    label: 'discovery',
+    keys: ['discover','revealed','realized','found out','noticed','spotted','uncovered',
+      'shocked','stunned','couldn\'t believe','jaw dropped','gasped','astonished',
+      'unexpected','suddenly realized','wow','amazed','surprise','surprised'],
+    mood: 'The emotional tone is one of wide-eyed discovery and astonishment — eyes widen, ' +
+      'eyebrows raise, mouths part slightly in surprise, bodies lean in or freeze mid-motion. ' +
+      'Lighting subtly brightens on the subject to draw focus to this moment of realization.'
+  },
+  {
+    label: 'funny',
+    keys: ['funny','hilarious','laugh','laughed','joke','ridiculous','absurd','embarrassing',
+      'awkward','silly','comedic','cringe','prank','goofy'],
+    mood: 'The emotional tone is light and comedic — exaggerated but natural expressions, ' +
+      'raised eyebrows, amused or bemused faces, playful body language. The framing has a ' +
+      'slightly warm, bright, good-humored quality without becoming cartoonish or chaotic.'
+  },
+  {
+    label: 'sad',
+    keys: ['cried','crying','tears','grief','heartbroken','devastated','sobbed','mourning',
+      'sorrow','lonely','tragic','wept','despair','funeral','loss'],
+    mood: 'The emotional tone is somber and tender — shoulders slump slightly, expressions are ' +
+      'soft and downcast, eyes may glisten. Lighting is gentle, muted, and slightly cool, ' +
+      'reinforcing a quiet, melancholic atmosphere.'
+  },
+  {
+    label: 'romantic',
+    keys: ['kissed','kiss','romance','romantic','love','embraced','hugged','tender',
+      'affection','intimate','wedding','engagement','proposed','married'],
+    mood: 'The emotional tone is warm and intimate — soft gazes, gentle smiles, close ' +
+      'physical proximity between people, relaxed and affectionate body language. ' +
+      'Lighting is warm and soft, like golden hour, creating a tender atmosphere.'
+  },
+  {
+    label: 'fear',
+    keys: ['scared','afraid','terrified','fear','frightened','nervous','panic','dread',
+      'horror','trembling','shaking','anxious'],
+    mood: 'The emotional tone is anxious and uneasy — tense posture, wary glances, ' +
+      'shoulders drawn in slightly. Lighting is cooler and slightly dimmer, with ' +
+      'shadows adding a sense of unease.'
+  },
+  {
+    label: 'celebration',
+    keys: ['celebrat','party','cheered','cheering','toast','congratulat','victory','won',
+      'applaud','applause','joy','excited','thrilled','festive'],
+    mood: 'The emotional tone is joyful and celebratory — bright genuine smiles, open and ' +
+      'relaxed body language, a warm and lively atmosphere. Lighting is bright, warm, ' +
+      'and inviting, reflecting the festive mood.'
+  },
+  {
+    label: 'formal',
+    keys: ['announced','acknowledged','statement','official','ceremony','speech','press conference',
+      'television','broadcast','interview','address','declared','confirmed'],
+    mood: 'The emotional tone is composed, formal, and deliberate — poised posture, measured ' +
+      'expressions, an air of gravity and importance. Lighting is clean, even, and ' +
+      'professional, befitting a significant formal moment.'
+  },
+  {
+    label: 'suspicion',
+    keys: ['suspicious','secret','secretly','whispered','hidden','lied','lying','betray',
+      'sneak','sneaking','plotting','scheme','rumor','rumour','gossip'],
+    mood: 'The emotional tone is quietly tense and secretive — guarded expressions, ' +
+      'lowered voices implied through closed body language, glances exchanged ' +
+      'cautiously. Lighting is slightly dimmer and more intimate, suggesting ' +
+      'something private is taking place.'
+  },
+  {
+    label: 'calm',
+    keys: ['calm','peaceful','quiet','relaxed','rested','sat down','walked slowly',
+      'gentle breeze','still'],
+    mood: 'The emotional tone is calm and peaceful — relaxed, unhurried body language and ' +
+      'soft, content expressions. Lighting is soft and even, reinforcing a serene, ' +
+      'unhurried atmosphere.'
+  },
+];
+
+const DEFAULT_MOOD =
+  'The emotional tone matches the natural weight of this moment — expressions, posture, and ' +
+  'body language all genuinely reflect what is happening, so the feeling of the scene is ' +
+  'instantly readable even with no sound.';
+
+function detectEmotion(sentence) {
+  const s = sentence.toLowerCase();
+  for (const rule of EMOTION_RULES) {
+    if (rule.keys.some(k => s.includes(k))) return rule.mood;
+  }
+  return DEFAULT_MOOD;
+}
+
+function buildPrompt(sentence, opts) {
+  const { style, character, setting, markerNumber } = opts;
+  const styleConf = STYLES[style] || STYLES.cinematic;
+  const contextDirectives = detectContext(setting);
+
+  // — Numbered marker: title-card style image —
+  if (markerNumber !== null) {
+    let prompt = styleConf.markerStyle.replace('{NUM}', markerNumber);
+    if (contextDirectives) prompt += ' ' + contextDirectives;
+    prompt += ' ' + IMAGE_QUALITY_RULES;
+    return prompt;
+  }
+
+  // — Normal scene image: one well-crafted paragraph —
+  const parts = [];
+
+  // Style base
+  parts.push(styleConf.base);
+
+  // World context
+  if (setting && setting.trim()) {
+    parts.push(
+      `The visual world is set in ${setting.trim()} — every detail, from costume to architecture ` +
+      `to environment, must authentically reflect that era, location, and atmosphere.`
+    );
+  }
+
+  // Auto-detected context directives
+  if (contextDirectives) {
+    parts.push(contextDirectives);
+  }
+
+  // Character
+  if (character && character.trim()) {
+    parts.push(
+      `THE CHARACTER (must remain visually identical in every image): ${character.trim()}. ` +
+      `Render this exact person — same face, same age, same hair, same body type, same wardrobe — ` +
+      `do not substitute, do not stylize away the described features.`
+    );
+  }
+
+  // Scene description — grounded directly in what the line literally describes
+  parts.push(
+    `WHAT TO SHOW LITERALLY: "${sentence}" ` +
+    `Translate this sentence into a concrete, physical, photographable moment. ` +
+    `Decide WHO is on screen, WHAT they are physically doing with their hands and face, ` +
+    `WHAT objects are visible around them, and WHERE it is happening — and show all of it. ` +
+    `Anyone looking at this single image with the sound off must instantly understand the meaning of that ` +
+    `line. Do not show a generic person standing around; show the specific action, the specific object, ` +
+    `the specific reaction described.`
+  );
+
+  // Emotion / mood directive — auto-detected from the line's content
+  parts.push(detectEmotion(sentence));
+
+  // Composition (replaces video's camera/pacing block)
+  parts.push(
+    `COMPOSITION: medium framing that reveals the key action clearly, the main subject and ` +
+    `the key objects both visible, depth and background appropriate to the setting, natural ` +
+    `eye-level angle unless the action demands otherwise. Lighting is natural and purposeful, ` +
+    `enhancing the mood. The whole frame feels intentional, with the same people, objects, and ` +
+    `location consistent with the rest of the visual story.`
+  );
+
+  // No-text rule
+  parts.push(NO_TEXT_IMAGE);
+
+  // Image quality rules (anti-morph, anti-artifact)
+  parts.push(IMAGE_QUALITY_RULES);
+
+  return parts.join(' ');
+}
+
+// ===================== WORD-NUMBER CONVERSION =====================
+function convertWordNumbersToDigits(scriptText) {
+  const ONES  = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9};
+  const TEENS = {ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,
+    sixteen:16,seventeen:17,eighteen:18,nineteen:19};
+  const TENS  = {twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,
+    eighty:80,ninety:90};
+  const ALL_NUM_WORDS = new Set([
+    ...Object.keys(ONES),...Object.keys(TEENS),...Object.keys(TENS),'hundred','and'
+  ]);
+
+  function parseWordsToNumber(words) {
+    if (!words.length) return null;
+    let total = 0; let valid = false;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i].toLowerCase();
+      if (w === 'and') continue;
+      if (ONES[w] !== undefined) {
+        if (i+1 < words.length && words[i+1].toLowerCase() === 'hundred') {
+          total += ONES[w]*100; i++;
+        } else { total += ONES[w]; }
+        valid = true;
+      } else if (TEENS[w] !== undefined) { total += TEENS[w]; valid = true; }
+        else if (TENS[w]  !== undefined) { total += TENS[w];  valid = true; }
+        else if (w === 'hundred')         { total += 100;      valid = true; }
+        else return null;
+    }
+    if (!valid || total < 1 || total > 999) return null;
+    return total;
+  }
+
+  return scriptText.split('\n').map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    const match = trimmed.match(/^([A-Za-z][A-Za-z\s\-]*?)([.!?])(\s|$)/);
+    if (!match) return line;
+    const phrase = match[1]; const punct = match[2]; const after = match[3];
+    const words = phrase.split(/[\s\-]+/).filter(Boolean);
+    const allAreNumberWords = words.every(w => ALL_NUM_WORDS.has(w.toLowerCase()));
+    if (!allAreNumberWords) return line;
+    const num = parseWordsToNumber(words);
+    if (num === null) return line;
+    const rest = trimmed.slice(match[0].length);
+    const leadingWhitespace = line.match(/^\s*/)[0];
+    return leadingWhitespace + num + punct + (after === '\n' ? '' : after) + rest;
+  }).join('\n');
+}
+
+// ===================== GENERATE =====================
+function generatePrompts() {
+  let scriptText = document.getElementById('script').value.trim();
+  const style         = selectedStyle;
+  const globalCharacter = document.getElementById('character').value.trim();
+  const setting       = document.getElementById('setting').value.trim();
+  const minChars      = parseInt(document.getElementById('minChars').value) || 30;
+
+  if (!scriptText) { showToast('Paste a script first.'); return; }
+
+  scriptText = convertWordNumbersToDigits(scriptText);
+
+  const lines = scriptText.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  const sentences = [];
+  for (const line of lines) {
+    const tag = parseCharTag(line);
+    if (tag !== null) { sentences.push({ text: line, charTag: tag }); continue; }
+    // Split on commas AND sentence-ending punctuation (.!?) equally.
+    // Each chunk is trimmed; empty chunks are dropped.
+    const parts = line.split(/[,]|(?<=[.!?])/).map(s => s.trim()).filter(Boolean);
+    for (const p of parts) sentences.push({ text: p, charTag: null });
+  }
+
+  let activeCharacter = globalCharacter;
+  const items = [];
+  let videoNum = 1;
+
+  for (const sent of sentences) {
+    if (sent.charTag !== null) { activeCharacter = sent.charTag; continue; }
+
+    const markerNum  = getMarkerNumber(sent.text);
+    const charCount  = getCharCount(sent.text);
+    const isMarker   = markerNum !== null;
+    const eligible   = isMarker || charCount >= minChars;
+
+    if (!eligible) {
+      items.push({ num: null, marker: false, sentence: sent.text, prompt: null, skipped: true, chars: charCount });
+      continue;
+    }
+
+    const prompt = buildPrompt(sent.text, {
+      style,
+      character: activeCharacter,
+      setting,
+      markerNumber: markerNum,
+    });
+
+    items.push({ num: videoNum++, marker: isMarker, sentence: sent.text, prompt: prompt + " Aspect ratio: " + document.getElementById("ratio").value + ".", skipped: false, chars: charCount });
+  }
+
+  renderPrompts(items);
+}
+
+// ===================== RENDER =====================
+function renderPrompts(items) {
+  const list        = document.getElementById('promptList');
+  const promptCount = document.getElementById('promptCount');
+  const legend      = document.getElementById('legend');
+  const topActions  = document.getElementById('topActions');
+
+  const eligible = items.filter(i => !i.skipped);
+  const markers  = eligible.filter(i => i.marker);
+  const skipped  = items.filter(i => i.skipped);
+
+  promptCount.textContent = `${eligible.length} image prompts (${markers.length} markers, ${eligible.length - markers.length} scenes${skipped.length ? `, ${skipped.length} skipped` : ''})`;
+  legend.style.display    = items.length ? 'flex' : 'none';
+  topActions.style.display = eligible.length ? 'flex' : 'none';
+
+  if (!items.length) {
+    window.__prompts=[]; document.getElementById("batchTools").hidden=true;
+    list.innerHTML = '<div class="empty-output">No prompts generated.</div>';
+    return;
+  }
+
+  list.innerHTML = items.map((item, idx) => {
+    if (item.skipped) {
+      return `<div class="prompt-item skipped">
+        <div class="prompt-header">
+          <span class="num skipped-num">—</span>
+          <span class="prompt-label">Skipped · ${item.chars} chars</span>
+        </div>
+        <div class="text">${escapeHTML(item.sentence)}</div>
+      </div>`;
+    }
+    const numClass   = item.marker ? 'num marker' : 'num';
+    const labelText  = item.marker ? `Prompt ${item.num} · Numbered marker` : `Prompt ${item.num}`;
+    const safePrompt = escapeHTML(item.prompt);
+    return `<div class="prompt-item">
+      <div class="prompt-header">
+        <span class="${numClass}">${item.num}</span>
+        <span class="prompt-label">${labelText}</span>
+        <button class="copy-one" data-idx="${idx}" title="Copy this prompt">Copy</button>
+      </div>
+      <div class="text">${safePrompt}</div>
+    </div>`;
+  }).join('');
+
+  // Wire copy buttons
+  list.querySelectorAll('.copy-one').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const idx  = parseInt(btn.dataset.idx);
+      const item = items[idx];
+      if(!await copyText(item.prompt)){showToast("Copy failed. Try again.");return;}
+      btn.textContent = '✓ Copied';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1400);
+    });
+  });
+
+  // Save for bulk actions — formatted as "Prompt N:\n[paragraph]"
+  window.__prompts = eligible.map(i => i.prompt);
+  document.getElementById('batchTools').hidden = !eligible.length;
+  const batches = document.getElementById('batches'); batches.replaceChildren();
+  document.getElementById('rangeStart').max = eligible.length;
+  document.getElementById('rangeEnd').max = eligible.length;
+  document.getElementById('rangeEnd').value = Math.min(30, eligible.length);
+  document.getElementById('rangeStart').value = 1;
+  for(let start=0;start<eligible.length;start+=30){
+    const end=Math.min(start+30,eligible.length), b=document.createElement('button');
+    b.className='btn'; b.textContent=`Copy ${start+1}–${end}`;
+    b.onclick=async()=>{if(await copyText(formatRange(start,end))){b.textContent=`✓ Copied ${start+1}–${end}`;b.style.borderColor='var(--success)';}else showToast('Copy failed. Try again.');}; batches.append(b);
+  }
+}
+
+function escapeHTML(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    let ok=false; try { ok=document.execCommand('copy'); } catch {}
+    document.body.removeChild(ta); return ok;
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function formatRange(start,end){return (window.__prompts||[]).slice(start,end).map((v,i)=>document.getElementById('numbering').checked?`Prompt ${start+i+1}:\n${v}`:v).join('\n\n');}
+document.getElementById('rangeCopy').onclick=async()=>{const a=Number(document.getElementById('rangeStart').value),b=Number(document.getElementById('rangeEnd').value),n=(window.__prompts||[]).length;if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b<a||b>n){showToast('Enter a valid prompt range.');return;}showToast(await copyText(formatRange(a-1,b))?`Copied ${b-a+1} prompts`:'Copy failed.');};
+// ===================== EVENT WIRING =====================
+document.getElementById('generate').addEventListener('click', generatePrompts);
+
+document.getElementById('convertNumbers').addEventListener('click', () => {
+  const ta = document.getElementById('script');
+  const original = ta.value;
+  if (!original.trim()) { showToast('Paste a script first.'); return; }
+  const converted = convertWordNumbersToDigits(original);
+  if (converted === original) { showToast('No word-numbers found to convert.'); return; }
+  ta.value = converted;
+  const origLines = original.split('\n'); const newLines = converted.split('\n');
+  let changes = 0;
+  for (let i = 0; i < origLines.length; i++) { if (origLines[i] !== newLines[i]) changes++; }
+  showToast(`Converted ${changes} marker${changes === 1 ? '' : 's'} to digits.`);
+});
+
+document.getElementById('copyAll').addEventListener('click', async () => {
+  const prompts = window.__prompts || [];
+  if (!prompts.length) return;
+  const all = formatRange(0,prompts.length);
+  if(!await copyText(all)){showToast("Copy failed. Try again.");return;}
+  showToast(`Copied ${prompts.length} image prompts to clipboard!`);
+});
+
+document.getElementById('downloadAll').addEventListener('click', () => {
+  const prompts = window.__prompts || [];
+  if (!prompts.length) return;
+  const all = formatRange(0,prompts.length);
+  const blob = new Blob([all], { type: 'text/plain' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = `autocreator-image-prompts-${Date.now()}.txt`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+
+<footer style="text-align:center;margin-top:32px;color:var(--muted)">Template-based prompts, generated locally. No AI images are created. · <a style="color:var(--accent)" href="privacy.html">Privacy</a> · <a style="color:var(--accent)" href="terms.html">Terms</a></footer></body>
+</html>
